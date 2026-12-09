@@ -1,95 +1,89 @@
-const BASE_URL = 
-`https://matthew-dean-brown.github.io/lifechoices_api/`;
-const TODAY = new Date("2026-12-01");
+const BASE_URL = "https://matthew-dean-brown.github.io/lifechoices_api/";
 
-// Fetch the complete API data
-async function fetchData() {
-  const response = await fetch(BASE_URL);
+// gets the data and makes sure the request worked
+async function getData(path) {
+  let res = await fetch(BASE_URL + (path || ""));
 
-  if (!response.ok) {
-    throw new Error(`Request failed with status ${response.status}`);
+  if (!res.ok) {
+    throw new Error("Request failed with status " + res.status);
   }
 
-  return response.json();
+  return res.json();
 }
 
-async function buildArraysFromApi() {
+async function main() {
   try {
-    const data = await fetchData();
+    // TODO: Fetch all books and use filter() to keep only the Fantasy books
+    let bookData = await getData();
+    let books = bookData.books;
 
-    const books = data.books;
-    const members = data.members;
-    const loans = data.loans;
+    let fantasyBooks = books.filter(function (book) {
+      return book.genre === "Fantasy";
+    });
+    console.log("Fantasy books:", fantasyBooks);
 
-    // 1. Create an empty array and use forEach() and push() to fill it with { title, genre } objects from the books
-    const bookTitlesAndGenres = [];
-    books.forEach((book) => {
-      bookTitlesAndGenres.push({
-        title: book.title,
-        genre: book.genre,
+    // TODO: Use sort() to order the books by rating, highest first
+    // copying the array first so sort doesn't change the original
+    let sortedBooks = [...books].sort(function (a, b) {
+      return b.rating - a.rating;
+    });
+    console.log("Books sorted by rating:", sortedBooks);
+
+    // TODO: Use find() to get the first book published before 1950
+    let oldBook = books.find(function (book) {
+      return book.year < 1950;
+    });
+    console.log(`First book before 1950: ${oldBook.title} (${oldBook.year})`);
+
+    // TODO: Use reduce() to work out the average number of pages, rounded to one decimal place
+    let totalPages = books.reduce(function (total, book) {
+      return total + book.pages;
+    }, 0);
+    let averagePages = (totalPages / books.length).toFixed(1);
+    console.log("Average pages:", averagePages);
+
+    // TODO: Fetch the authors and add an authorName property to each book using its authorId
+    let authorData = await getData();
+    let authors = authorData.authors;
+
+    let booksWithAuthors = books.map(function (book) {
+      let author = authors.find(function (a) {
+        return a.id === book.authorId;
       });
+      return { ...book, authorName: author.name };
     });
-    console.log("1. Books ({ title, genre }):", bookTitlesAndGenres);
+    console.log("Books with author names:", booksWithAuthors);
 
-    // 2. Use map() to build an array of member full names
-    const memberFullNames = members.map(
-      (member) => `${member.firstName} ${member.lastName}`
-    );
-    console.log("2. Member full names:", memberFullNames);
-
-    // 3. Build an array of all the genres, with no duplicates
-    const uniqueGenres = [];
-    books.forEach((book) => {
-      if (!uniqueGenres.includes(book.genre)) {
-        uniqueGenres.push(book.genre);
-      }
+    // TODO: Fetch a single author by id (/authors/6) and use filter() on the books to list the titles they wrote
+    // on a real api this would be getData("authors/6")
+    // this api is one json file, so i find author 6 in the list instead
+    let author6 = authors.find(function (a) {
+      return a.id === 6;
     });
-    console.log("3. Unique genres:", uniqueGenres);
 
-    // 4. Build an array of the books that are out of stock (available is 0)
-    const outOfStockBooks = books.filter((book) => book.available === 0);
-    console.log("4. Out of stock books:", outOfStockBooks);
-
-    // 5. Build an array of overdue loans: not yet returned and due before today (1 December 2026)
-    // the field is called "due" (not dueDate), and returned is null if not returned yet
-    const overdueLoans = loans.filter((loan) => {
-      const notReturned = loan.returned === null;
-      const dueBeforeToday = new Date(loan.due) < TODAY;
-      return notReturned && dueBeforeToday;
+    let author6Books = books.filter(function (book) {
+      return book.authorId === author6.id;
     });
-    console.log("5. Overdue loans:", overdueLoans);
 
-    // 6. Combine the members and loans to build an array of { name, totalLoans } objects
-    const memberLoanSummary = members.map((member) => {
-      const totalLoans = loans.filter(
-        (loan) => loan.memberId === member.id
-      ).length;
-
-      return {
-        name: `${member.firstName} ${member.lastName}`,
-        totalLoans: totalLoans,
-      };
+    console.log("Books written by " + author6.name + ":");
+    author6Books.forEach(function (book) {
+      console.log("- " + book.title);
     });
-    console.log("6. Member loan summary ({ name, totalLoans }):", memberLoanSummary);
 
-    // BONUS TODO: Use template literals to display one of your arrays as an HTML list on a web page
-    // "document" only exists in a browser, so we check first (stops a crash in Node)
-    if (typeof document !== "undefined") {
-      const output = document.getElementById("output");
-      if (output) {
-        output.innerHTML = `
-          <h2>Member Loan Summary</h2>
-          <ul>
-            ${memberLoanSummary
-              .map((item) => `<li>${item.name}: ${item.totalLoans} loan(s)</li>`)
-              .join("")}
-          </ul>
-        `;
-      }
-    }
+    // TODO: Fetch the loans for one member using a query string (/loans?memberId=1) and log how many books they have borrowed
+    // on a real api this would be getData("loans?memberId=1")
+    // github pages ignores the query string and sends everything,
+    // so i filter by memberId myself
+    let loanData = await getData("?memberId=1");
+
+    let memberLoans = loanData.loans.filter(function (loan) {
+      return loan.memberId === 1;
+    });
+    console.log("Member 1 has borrowed " + memberLoans.length + " books");
   } catch (error) {
-    console.error("Error building arrays from API:", error);
+    console.error("Sorry, something went wrong loading the data.");
+    console.error("Details:", error.message);
   }
 }
 
-buildArraysFromApi();
+main();
